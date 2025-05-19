@@ -1,121 +1,41 @@
-## 1. Conceptual Model
+<p data-pm-slice="1 3 []"><span>This document describes the structure and typical usage patterns for the </span><span><strong>spartan_ftir_hips.db</strong></span><span> file produced by the </span><span><em>lite</em></span><span> builder script (</span><code><span>spartan_db_builder.py</span></code><span>).  The database is built from two consolidated spreadsheets only:</span></p><ul data-spread="false"><li><p><code><span>SPARTAN_FTIR_&amp;_HIPS_FTIR_Batches_3_4_5_SAMPLE.csv</span></code></p></li><li><p><code><span>SPARTAN_FTIR_&amp;_HIPS_FTIR_Batches_3_4_5_BLANK.csv</span></code></p></li></ul><p><span>No other batch‑specific or ETAD‑only files are imported, so each filter appears </span><span><strong>exactly once</strong></span><span> in the sample table and—when applicable—once in the blank table.</span></p><div><hr></div><h2><span>1&nbsp;&nbsp;Schema overview</span></h2><pre><code><span>sites ─┬──&lt; filters ─┬──&lt; ftir_sample_measurements
+       │             └─── ftir_blank_measurements</span></code></pre>
+Table | Primary key | Purpose
+-- | -- | --
+sites | site_code (TEXT) | Geographic metadata (lat, lon). Stub rows inserted for any new code found in the CSVs.
+filters | filter_id (TEXT) | One row per collected (or blank) filter; links to site and sample date.
+ftir_sample_measurements | measurement_id (INTEGER autoinc) | FTIR OC/EC + HIPS Fabs for each sample filter.
+ftir_blank_measurements | filter_id (TEXT, also FK) | OC/EC + τ for blank filters. Exactly one row per blank.
 
-sites ─┬─< filters ─┬─< ftir_sample_measurements
-│ ├─< ftir_blank_measurements (1-to-1 if present)
-│ ├─< hips_measurements (1-to-1 or repeats)
-│ └─< functional_groups (1-to-1)
-
-markdown
-Copy
-Edit
-
-### Surrogate Keys
-- `measurement_id` (FTIR samples and HIPS): Auto-incremented integers.
-- Guarantee uniqueness across duplicates, re-analyses, or QC reruns.
-
-### Natural Keys
-- `filter_id` (e.g., `ETAD-0042-2`) is enforced as `UNIQUE` in `filters`, but **not** used as the primary key in child tables.
-
----
-
-## 2. Table Reference
-
-| Table                     | Primary Key             | Important Columns                              | Notes                                                       |
-|--------------------------|-------------------------|------------------------------------------------|-------------------------------------------------------------|
-| `sites`                  | `site_code` (TEXT)      | `latitude`, `longitude`, `site_name`           | Stub rows inserted automatically if missing.               |
-| `filters`                | `filter_id` (TEXT)      | `site_code → sites`, `sample_date`, `metadata` | One row per field/lab filter.                              |
-| `ftir_sample_measurements` | `measurement_id` (INT) | `filter_id (FK)`, `ftir_batch_id`, `sample_id`, OC/EC results | Multiple rows per filter allowed.             |
-| `ftir_blank_measurements` | `filter_id` (PK + FK)   | `blank OC/EC`, `tau`                           | At most one blank record per filter.                        |
-| `hips_measurements`      | `measurement_id` (INT)  | `filter_id (FK)`, optical metrics              | Multiple rows allowed if HIPS is re-run.                   |
-| `functional_groups`      | `measurement_id` (INT)  | `filter_id (FK)`, `sample_id`, aCOH…OM         | Spectral functional-group loadings.                        |
-
----
-
-## Indexes
-
-- `filters.site_code`
-- `ftir_sample_measurements.filter_id`
-- `hips_measurements.filter_id`
-- `ftir_sample_measurements.sample_id` — speeds linking from sample strings
-
----
-
-## 3. Typical Query Patterns
-
-### 3.1 Join Everything for a Single Filter
-
-```sql
-SELECT f.*, ft.*, hp.*, fg.*
+<div><hr></div><h2><span>3&nbsp;&nbsp;Typical queries</span></h2><h3><span>3.1&nbsp;&nbsp;List all filters and OC/EC at the ETAD site</span></h3><pre><code><span>SELECT f.filter_id,
+       f.sample_date,
+       m.oc_ftir,
+       m.ec_ftir
 FROM   filters f
-LEFT   JOIN ftir_sample_measurements ft USING(filter_id)
-LEFT   JOIN hips_measurements        hp USING(filter_id)
-LEFT   JOIN functional_groups        fg USING(filter_id)
-WHERE  f.filter_id = 'ETAD-0042-2';
-3.2 Site-Level OC/EC Statistics
-sql
-Copy
-Edit
-SELECT s.site_code,
-       COUNT(DISTINCT f.filter_id)          AS n_filters,
-       AVG(ft.oc_ftir)                      AS mean_oc,
-       AVG(ft.ec_ftir)                      AS mean_ec,
-       AVG(ft.oc_ftir/ft.ec_ftir)           AS mean_oc_ec_ratio
-FROM   sites s
-JOIN   filters f   ON f.site_code = s.site_code
-JOIN   ftir_sample_measurements ft USING(filter_id)
-WHERE  ft.oc_ftir IS NOT NULL AND ft.ec_ftir IS NOT NULL
-GROUP  BY s.site_code;
-3.3 Link New Batch Rows to Filters by Sample ID
-sql
-Copy
-Edit
-UPDATE ftir_sample_measurements
-SET    filter_id = (SELECT filter_id
-                    FROM   filters
-                    WHERE  filter_id = 'ETAD-' || substr(sample_id, instr(sample_id,'_ETAD_')+6, 5))
-WHERE  filter_id IS NULL;
-⚠️ Usually handled by script, but helpful when patching data manually.
-
-3.4 Flag a Bad Replicate Without Deleting Data
-sql
-Copy
-Edit
-ALTER TABLE ftir_sample_measurements ADD COLUMN qc_flag TEXT;  -- Run once
-
-UPDATE ftir_sample_measurements
-SET    qc_flag = 'FAILED: contamination'
-WHERE  measurement_id = 987;
-4. Loading Additional Data
-Drop new CSVs into the data directory.
-
-Update FILE_PATTERNS or call builder with --data-dir /new/path.
-
-Re-run spartan_db_builder.py.
-
-Existing rows are preserved (INSERT OR IGNORE), new rows get fresh measurement_ids.
-
-5. Best Practices
-✔︎ Do	✖︎ Don’t
-Keep a copy of every original CSV alongside the DB file.	Overwrite or edit CSVs after import — re-run the builder.
-Use measurement_id to reference specific runs.	Assume filter_id is unique in child tables.
-Run PRAGMA foreign_keys = ON; in interactive sessions.	Disable FKs except for controlled migrations.
-Back up the .db before large updates.	Drop surrogate keys without safeguards.
-
-6. Python Quick-Start
-python
-Copy
-Edit
-import sqlite3, pandas as pd
-
-db = sqlite3.connect("spartan_ftir_hips.db")
-
-df = pd.read_sql_query("""
-    SELECT sample_date, oc_ftir, ec_ftir
-    FROM   filters
-    JOIN   ftir_sample_measurements USING(filter_id)
-    WHERE  site_code = 'ETAD'
-    ORDER  BY sample_date
-""", db, parse_dates=["sample_date"])
-
-df["oc_ec"] = df.oc_ftir / df.ec_ftir
-print(df.head())
+JOIN   ftir_sample_measurements m USING(filter_id)
+WHERE  f.site_code = 'ETAD'
+ORDER  BY f.sample_date;</span></code></pre><h3><span>3.2&nbsp;&nbsp;Compute OC/EC ratio statistics by site</span></h3><pre><code><span>SELECT s.site_code,
+       COUNT(*)                         AS n,
+       AVG(m.oc_ftir / m.ec_ftir)       AS mean_ratio,
+       MIN(f.sample_date)               AS first_sample,
+       MAX(f.sample_date)               AS last_sample
+FROM   sites   s
+JOIN   filters f USING(site_code)
+JOIN   ftir_sample_measurements m USING(filter_id)
+WHERE  m.ec_ftir &gt; 0
+GROUP  BY s.site_code
+ORDER  BY mean_ratio DESC;</span></code></pre><h3><span>3.3&nbsp;&nbsp;Join sample &amp; blank OC for QC checks</span></h3><pre><code><span>SELECT f.site_code,
+       b.filter_id AS blank_id,
+       b.oc_ftir   AS blank_oc,
+       s.filter_id AS sample_id,
+       s.oc_ftir   AS sample_oc
+FROM   ftir_blank_measurements b
+JOIN   filters f  ON f.filter_id = b.filter_id
+JOIN   ftir_sample_measurements s
+           ON s.site_code = f.site_code
+          AND s.sample_date = f.sample_date
+LIMIT 25;</span></code></pre><div><hr></div><h2><span>4&nbsp;&nbsp;Refreshing the database</span></h2><pre><code><span>python spartan_db_builder.py                # rebuilds spartan_ftir_hips.db
+python spartan_db_builder.py --db new.db    # output to a different file</span></code></pre><ul data-spread="false"><li><p><span>The script is </span><span><strong>idempotent</strong></span><span>: re‑running inserts new rows and ignores duplicates.</span></p></li><li><p><span>If you move the CSVs, update </span><code><span>FILE_PATHS</span></code><span> or pass </span><code><span>--data-dir /new/path</span></code><span>.</span></p></li></ul><div><hr></div><h2><span>5&nbsp;&nbsp;Extending the schema later</span></h2><ul data-spread="false"><li><p><span>Add columns with </span><code><span>ALTER TABLE … ADD COLUMN</span></code><span> (SQLite allows this pain‑free).</span></p></li><li><p><span>Create </span><span><strong>views</strong></span><span> for common joins: e.g.,</span></p><pre><code><span>CREATE VIEW v_sample_complete AS
+SELECT f.*, m.*
+FROM   filters f
+JOIN   ftir_sample_measurements m USING(filter_id);</span></code></pre></li><li><p><span>If you decide to import additional batches (1‑2, 6, etc.), append extra columns or tables and keep </span><code><span>measurement_id</span></code><span> for row‑level uniqueness.</span></p></li></ul>
