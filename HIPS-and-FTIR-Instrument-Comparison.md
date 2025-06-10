@@ -172,21 +172,3 @@ flowchart TD
 4. **Uncertainty quantification** through dual-method approach
 
 ---
-
-## 9. Implementation Considerations
-
-### **Shared Infrastructure:**
-- ✅ **Same filter substrate** (PTFE membranes)
-- ✅ **Non-destructive** analysis preserves samples
-- ✅ **Field blank protocols** for quality control
-- ✅ **24-hour sampling** timebase compatibility
-
-### **Key Technical Gaps:**
-- **Wavelength dependence**: 633 nm (HIPS) vs broadband IR (FTIR) absorption
-- **Sampling area**: Different beam sizes may introduce spatial variability
-- **Calibration transfer**: Establishing robust BC-EC conversion factors
-
-### **Next Steps:**
-- Establish **dual-method protocols** for routine analysis
-- Develop **combined uncertainty framework**
-- Create **decision matrix** for method selection based on research objectives
