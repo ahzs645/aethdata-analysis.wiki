@@ -143,7 +143,6 @@ flowchart TD
 ---
 
 ## 7. Strengths & Limitations
-## 7. Strengths & Limitations
 
 | **HIPS** | **FTIR** |
 |---------|----------|
