@@ -143,28 +143,19 @@ flowchart TD
 ---
 
 ## 7. Strengths & Limitations
+## 7. Strengths & Limitations
 
-### **HIPS Strengths:**
-- ✅ **Non-destructive** single-filter analysis
-- ✅ **Direct absorption** measurement at climate-relevant wavelength
-- ✅ **Real-time** results with established protocols
-- ✅ **Self-calibrating** using filter optical properties
-
-### **HIPS Limitations:**
-- ❌ **Single wavelength** limits source discrimination
-- ❌ **MAC variability** introduces seasonal uncertainty
-- ❌ **Iron dust interference** affects absorption estimates
-
-### **FTIR Strengths:**
-- ✅ **Chemical specificity** via functional group identification
-- ✅ **Source apportionment** through multilevel modeling
-- ✅ **Multiple analytes** (EC, OC, functional groups) from one spectrum
-- ✅ **Adaptable calibrations** for different aerosol types
-
-### **FTIR Limitations:**
-- ❌ **Requires reference data** (TOR) for calibration
-- ❌ **Computational complexity** in data processing
-- ❌ **Lower performance** on low-mass samples (vs IMPROVE)
+| **HIPS** | **FTIR** |
+|---------|----------|
+| **✅ Strengths** | **✅ Strengths** |
+| Non-destructive single-filter analysis | Chemical specificity via functional group identification |
+| Direct absorption measurement at climate-relevant wavelength | Source apportionment through multilevel modeling |
+| Real-time results with established protocols | Multiple analytes (EC, OC, functional groups) from one spectrum |
+| Self-calibrating using filter optical properties | Adaptable calibrations for different aerosol types |
+| **❌ Limitations** | **❌ Limitations** |
+| Single wavelength limits source discrimination | Requires reference data (TOR) for calibration |
+| MAC variability introduces seasonal uncertainty | Computational complexity in data processing |
+| Iron dust interference affects absorption estimates | Lower performance on low-mass samples (vs IMPROVE) |
 
 ---
 
